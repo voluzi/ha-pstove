@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.1]
+
+### Fixed
+
+- Refresh live stove state with aiopelletstove 1.2.0. Refresh preferences and
+  diagnostic counters at startup and every five minutes. After a failed full
+  refresh, routine polls resume using the last cached values.
+- Treat both awaiting-flame states as active ignition so normal igniter
+  power does not raise a mismatch and a confirmed start does not time out.
+
 ## [1.1.0]
 
 ### Added
@@ -51,6 +61,7 @@ All notable changes to this project are documented here. The format follows
 - Use the Wi-Fi module MAC as device identity when the local identity endpoint
   provides it. Update the connection address without replacing existing entities.
 
+[1.1.1]: https://github.com/voluzi/ha-pstove/releases/tag/v1.1.1
 [1.1.0]: https://github.com/voluzi/ha-pstove/releases/tag/v1.1.0
 [1.0.1]: https://github.com/voluzi/ha-pstove/releases/tag/v1.0.1
 [1.0.0]: https://github.com/voluzi/ha-pstove/releases/tag/v1.0.0
