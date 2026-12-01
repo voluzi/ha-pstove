@@ -49,14 +49,15 @@ def _issue(issue_registry, entry):
     [
         (PowerState.OFF, {}, "29.9", "30", UnitOfPower.WATT, 300),
         (
-            PowerState.AWAITING_FLAME_1,
+            PowerState.OFF,
             {"power_threshold": 45},
             "44.9",
             "45",
             UnitOfPower.WATT,
             300,
         ),
-        (PowerState.AWAITING_FLAME_2, {}, "29.9", "30", UnitOfPower.WATT, 300),
+        (PowerState.AWAITING_FLAME_1, {}, "335", "9.9", UnitOfPower.WATT, 600),
+        (PowerState.AWAITING_FLAME_2, {}, "335", "9.9", UnitOfPower.WATT, 600),
         (PowerState.RUNNING, {}, "10", "9.9", UnitOfPower.WATT, 600),
         (PowerState.FINAL_CLEANING, {}, "10", "9.9", UnitOfPower.WATT, 600),
         (PowerState.OFF, {}, "0.0299", "0.03", UnitOfPower.KILO_WATT, 300),

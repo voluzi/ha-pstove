@@ -70,8 +70,10 @@ a DHCP reservation. If the configured host itself must change, remove the
 entry and add it again.
 
 Under **Configure**, the polling interval defaults to 10 seconds and accepts
-10–300 seconds. Diagnostic registers are requested at most every five minutes;
-the last successful values remain visible between reads.
+10–300 seconds. Routine polls refresh the stove's operating state and reuse
+cached preferences and diagnostic counters. A full refresh runs at startup
+and every five minutes. If it fails, the next poll is a routine poll that
+uses the last cached values.
 
 To detect when the Wi-Fi board may be reporting a stale state, optionally
 select an external power sensor under **Configure**. Use the smart plug feeding
@@ -81,9 +83,9 @@ Assistant raises a repair and turns on **Board state mismatch** when either
 condition holds continuously:
 
 - The plug draws at least the configured threshold (30 W by default) for
-  5 minutes while the board reports off, awaiting flame, standby, or an alarm.
+  5 minutes while the board reports off, standby, or an alarm.
 - The plug draws less than 10 W for 10 minutes while the board reports
-  lighting, running, ashpan cleaning, or final cleaning.
+  awaiting flame, lighting, running, ashpan cleaning, or final cleaning.
 
 The repair clears when the readings agree again. If either reading is
 unavailable, the repair clears, the diagnostic becomes unavailable, and the
@@ -130,8 +132,9 @@ The stove acknowledges a power command at once but reports the new power state
 only when its start or shutdown sequence begins, often a minute or more later.
 The thermostat initially shows the requested mode (`preheating` while starting)
 and reads the power state every 10 seconds. If the reported state changes, the
-thermostat shows the new state. Lighting or running confirms a start; only off
-confirms a shutdown.
+thermostat shows the new state. Awaiting flame, lighting, or running confirms a
+start; only off confirms a shutdown. While awaiting flame, the thermostat
+shows `preheating`.
 
 Because the power command is a toggle, a repeated command is ignored and a
 conflicting one is rejected while the outcome is uncertain, even if the stove

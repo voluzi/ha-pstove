@@ -1,4 +1,3 @@
-from dataclasses import replace
 from unittest.mock import patch
 
 import pytest
@@ -42,34 +41,55 @@ async def test_initial_failure_retries_setup(hass, entry, mock_stove):
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
 
+@pytest.fixture
+def mock_registers(aioclient_mock, monkeypatch):
+    monkeypatch.setattr(
+        "aiopelletstove.client._CATEGORY_SETTLE_DELAY", 0, raising=False
+    )
+    monkeypatch.setattr("aiopelletstove.client._READ_GAP", 0)
+
+    def reply(*, room=43, standby=1, total_hours=4660):
+        ram = {1: room, 2: 88, 33: 4, 52: 3, 55: 61}
+        eep = {77: standby, 78: 0, 80: 1, 125: 23, 126: 27, 127: 3, 224: 2}
+        if total_hours is not None:
+            eep.update({234: total_hours % 256, 235: total_hours // 256})
+        eep.update({236: 10, 237: 1, 238: 254, 239: 2})
+        aioclient_mock.clear_requests()
+        aioclient_mock.post(
+            "http://stove.example/ajax/get-registers",
+            json={
+                "ram": [["", addr, value] for addr, value in ram.items()],
+                "eep": [["", addr, value] for addr, value in eep.items()],
+            },
+        )
+
+    return reply
+
+
 async def test_diagnostics_cadence_keeps_previous_values(
-    hass, entry, mock_stove, stove_state
+    hass, entry, aioclient_mock, mock_registers
 ):
     with patch(
         "custom_components.pstove.coordinator.monotonic", return_value=1000
     ) as clock:
+        mock_registers()
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         coordinator = entry.runtime_data
-        mock_stove.async_get_state.assert_awaited_once_with(include_diagnostics=True)
-        mock_stove.async_get_state.return_value = replace(
-            stove_state,
-            air_temperature=22.0,
-            last_alarm=None,
-            total_hours=None,
-            partial_hours=None,
-            ignition_count=None,
-        )
+        assert coordinator.data.total_hours == 4660
+        assert coordinator.data.standby_mode
+
+        mock_registers(room=44, standby=0, total_hours=4661)
         clock.return_value = 1299
         await coordinator.async_refresh()
-        mock_stove.async_get_state.assert_awaited_with(include_diagnostics=False)
+        assert {call[2]["category"] for call in aioclient_mock.mock_calls} == {"2"}
         assert coordinator.data.air_temperature == 22.0
-        assert coordinator.data.total_hours == 4660
+        assert coordinator.data.standby_mode
         assert hass.states.get("sensor.pellet_stove_total_hours").state == "4660"
+
         clock.return_value = 1300
-        mock_stove.async_get_state.return_value = replace(stove_state, total_hours=4661)
         await coordinator.async_refresh()
-        mock_stove.async_get_state.assert_awaited_with(include_diagnostics=True)
+        assert not coordinator.data.standby_mode
         assert coordinator.data.total_hours == 4661
 
 
@@ -109,27 +129,22 @@ async def test_registry_and_unload_reload(hass, setup_entry):
     assert hass.states.get("climate.pellet_stove_thermostat").state == "heat"
 
 
-async def test_failed_diagnostics_attempt_is_throttled(
-    hass, entry, mock_stove, stove_state
-):
+async def test_failed_diagnostics_attempt_is_throttled(hass, entry, mock_registers):
     with patch(
         "custom_components.pstove.coordinator.monotonic", return_value=1000
     ) as clock:
+        mock_registers()
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         coordinator = entry.runtime_data
-        assert coordinator.update_interval.total_seconds() == 10
         clock.return_value = 1300
-        mock_stove.async_get_state.side_effect = PelletStoveConnectionError
+        mock_registers(room=44, total_hours=None)
         await coordinator.async_refresh()
-        mock_stove.async_get_state.assert_awaited_with(include_diagnostics=True)
         assert not coordinator.last_update_success
-        mock_stove.async_get_state.side_effect = None
-        mock_stove.async_get_state.return_value = replace(stove_state, total_hours=None)
         clock.return_value = 1310
         await coordinator.async_refresh()
-        mock_stove.async_get_state.assert_awaited_with(include_diagnostics=False)
         assert coordinator.last_update_success
+        assert coordinator.data.air_temperature == 22.0
         assert coordinator.data.total_hours == 4660
 
 

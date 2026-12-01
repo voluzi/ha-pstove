@@ -42,6 +42,8 @@ _HIGH_POWER_DELAY = 5 * 60
 _LOW_POWER_DELAY = 10 * 60
 _ACTIVE_STATES = frozenset(
     {
+        PowerState.AWAITING_FLAME_1,
+        PowerState.AWAITING_FLAME_2,
         PowerState.LIGHTING,
         PowerState.RUNNING,
         PowerState.ASHPAN_CLEANING,

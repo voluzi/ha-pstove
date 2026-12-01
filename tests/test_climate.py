@@ -157,8 +157,16 @@ def _mode(hass):
     return state.state, state.attributes["hvac_action"]
 
 
+@pytest.mark.parametrize(
+    "reported,action",
+    [
+        (PowerState.LIGHTING, "heating"),
+        (PowerState.AWAITING_FLAME_1, "preheating"),
+        (PowerState.AWAITING_FLAME_2, "preheating"),
+    ],
+)
 async def test_turn_on_shows_requested_mode_until_confirmed(
-    hass, setup_entry, mock_stove, freezer
+    hass, setup_entry, mock_stove, stove_state, freezer, reported, action
 ):
     mock_stove.async_set_power.return_value = TOGGLED_FROM_OFF
     mock_stove.async_read.return_value = int(PowerState.OFF)
@@ -168,10 +176,15 @@ async def test_turn_on_shows_requested_mode_until_confirmed(
     await _tick(hass, freezer)
     assert _mode(hass) == ("heat", "preheating")
 
-    mock_stove.async_read.return_value = int(PowerState.LIGHTING)
+    mock_stove.async_read.return_value = int(reported)
+    mock_stove.async_get_state.return_value = replace(stove_state, power_state=reported)
     await _tick(hass, freezer)
-    assert _mode(hass) == ("heat", "heating")
+    await _tick(hass, freezer, POWER_CONFIRM_TIMEOUT + 1)
     assert not _notifications(hass)
+    assert _mode(hass) == ("heat", action)
+    mock_stove.async_set_power.return_value = _outcome(PowerResult.TOGGLED, reported)
+    await _turn(hass, "turn_off")
+    mock_stove.async_set_power.assert_awaited_with(False)
 
 
 async def test_confirmation_outranks_an_older_full_poll(
@@ -222,8 +235,6 @@ async def test_confirmation_outranks_an_older_full_poll(
 @pytest.mark.parametrize(
     "on,reported,mode",
     [
-        (True, PowerState.AWAITING_FLAME_1, ("heat", "heating")),
-        (True, PowerState.AWAITING_FLAME_2, ("heat", "heating")),
         (True, PowerState.STANDBY, ("heat", "idle")),
         (True, PowerState.ASHPAN_CLEANING, ("heat", "heating")),
         (False, PowerState.FINAL_CLEANING, ("off", "off")),

@@ -43,7 +43,8 @@ PRESETS = [f"Level {level}" for level in range(1, 6)]
 
 _LOGGER = logging.getLogger(__name__)
 
-_CONFIRMS_ON = frozenset({PowerState.LIGHTING, PowerState.RUNNING})
+_AWAITING_FLAME = frozenset({PowerState.AWAITING_FLAME_1, PowerState.AWAITING_FLAME_2})
+_CONFIRMS_ON = _AWAITING_FLAME | {PowerState.LIGHTING, PowerState.RUNNING}
 _CONFIRMS_OFF = frozenset({PowerState.OFF})
 _ALARMS = frozenset({PowerState.ALARM, PowerState.ALARM_MEMORY})
 
@@ -270,6 +271,8 @@ class PstoveClimate(PstoveEntity, ClimateEntity):
         if (pending := self._power.pending) is not None and pending.optimistic:
             return HVACAction.PREHEATING if pending.on else HVACAction.OFF
         state = self._power_state
+        if state in _AWAITING_FLAME:
+            return HVACAction.PREHEATING
         if state == PowerState.STANDBY:
             return HVACAction.IDLE
         if not state.is_on:
