@@ -16,6 +16,7 @@ class PendingPower:
     deadline: float | None
     acknowledged: bool = True
     optimistic_while: PowerState | None = None
+    resetting_alarm: bool = False
 
     @property
     def optimistic(self) -> bool:

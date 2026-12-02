@@ -158,16 +158,19 @@ def _mode(hass):
 
 
 @pytest.mark.parametrize(
-    "reported,action",
+    "cached,reported,action",
     [
-        (PowerState.LIGHTING, "heating"),
-        (PowerState.AWAITING_FLAME_1, "preheating"),
-        (PowerState.AWAITING_FLAME_2, "preheating"),
+        (PowerState.RUNNING, PowerState.LIGHTING, "heating"),
+        (PowerState.RUNNING, PowerState.AWAITING_FLAME_1, "preheating"),
+        (PowerState.RUNNING, PowerState.AWAITING_FLAME_2, "preheating"),
+        (PowerState.ALARM, PowerState.LIGHTING, "heating"),
     ],
 )
 async def test_turn_on_shows_requested_mode_until_confirmed(
-    hass, setup_entry, mock_stove, stove_state, freezer, reported, action
+    hass, setup_entry, mock_stove, stove_state, freezer, cached, reported, action
 ):
+    mock_stove.async_get_state.return_value = replace(stove_state, power_state=cached)
+    await setup_entry.runtime_data.async_refresh()
     mock_stove.async_set_power.return_value = TOGGLED_FROM_OFF
     mock_stove.async_read.return_value = int(PowerState.OFF)
     await _turn(hass, "turn_on")
@@ -237,7 +240,7 @@ async def test_confirmation_outranks_an_older_full_poll(
     [
         (True, PowerState.STANDBY, ("heat", "idle")),
         (True, PowerState.ASHPAN_CLEANING, ("heat", "heating")),
-        (False, PowerState.FINAL_CLEANING, ("off", "off")),
+        (True, PowerState.FINAL_CLEANING, ("off", "off")),
         (False, PowerState.ASHPAN_CLEANING, ("heat", "heating")),
     ],
 )
@@ -259,6 +262,30 @@ async def test_intermediate_state_updates_display_without_releasing_guard(
     assert error.value.translation_key == "power_change_pending"
     mock_stove.async_set_power.assert_awaited_once_with(on)
     assert not _notifications(hass)
+
+
+async def test_final_cleaning_confirms_shutdown(
+    hass, setup_entry, mock_stove, stove_state, freezer
+):
+    mock_stove.async_set_power.return_value = TOGGLED_FROM_RUNNING
+    await _turn(hass, "turn_off")
+
+    mock_stove.async_read.return_value = int(PowerState.FINAL_CLEANING)
+    mock_stove.async_get_state.return_value = replace(
+        stove_state, power_state=PowerState.FINAL_CLEANING
+    )
+    await _tick(hass, freezer)
+    await _tick(hass, freezer, POWER_CONFIRM_TIMEOUT + 1)
+
+    assert _mode(hass) == ("off", "off")
+    assert not _notifications(hass)
+    mock_stove.async_set_power.return_value = _outcome(
+        PowerResult.BLOCKED, PowerState.FINAL_CLEANING
+    )
+    with pytest.raises(ServiceValidationError) as error:
+        await _turn(hass, "turn_on")
+    assert error.value.translation_key == "final_cleaning"
+    mock_stove.async_set_power.assert_awaited_with(True)
 
 
 @pytest.mark.parametrize("acknowledged", [True, False])
@@ -377,8 +404,70 @@ async def test_alarm_ends_pending_power_on(
         stove_state, power_state=PowerState.ALARM
     )
     await _tick(hass, freezer)
-    assert _mode(hass) == ("off", "off")
+    assert _mode(hass) == ("heat", "off")
     assert len(_notifications(hass)) == 1
+
+
+@pytest.mark.parametrize("alarm", [PowerState.ALARM, PowerState.ALARM_MEMORY])
+@pytest.mark.parametrize("acknowledged", [True, False])
+async def test_turn_off_resets_alarm(
+    hass, setup_entry, mock_stove, stove_state, freezer, alarm, acknowledged
+):
+    mock_stove.async_get_state.return_value = replace(stove_state, power_state=alarm)
+    await setup_entry.runtime_data.async_refresh()
+    assert _mode(hass) == ("heat", "off")
+
+    mock_stove.async_set_power.return_value = _outcome(PowerResult.TOGGLED, alarm)
+    if acknowledged:
+        await _turn(hass, "turn_off")
+    else:
+        mock_stove.async_set_power.side_effect = PelletStovePowerOutcomeUnknownError
+        with pytest.raises(HomeAssistantError) as error:
+            await _turn(hass, "turn_off")
+        assert error.value.translation_key == "power_unacknowledged"
+        mock_stove.async_set_power.side_effect = None
+    mock_stove.async_set_power.assert_awaited_once_with(False)
+    pending_mode = ("off" if acknowledged else "heat", "off")
+    assert _mode(hass) == pending_mode
+
+    for reported in (alarm, PowerState.FINAL_CLEANING):
+        mock_stove.async_read.return_value = int(reported)
+        mock_stove.async_get_state.return_value = replace(
+            stove_state, power_state=reported
+        )
+        await _tick(hass, freezer)
+        assert not _notifications(hass)
+        if reported != PowerState.FINAL_CLEANING:
+            assert _mode(hass) == pending_mode
+            await _turn(hass, "turn_off")
+            mock_stove.async_set_power.assert_awaited_once_with(False)
+
+    assert _mode(hass) == ("off", "off")
+
+
+async def test_alarm_memory_keeps_optimistic_reset_until_timeout(
+    hass, setup_entry, mock_stove, stove_state, freezer
+):
+    mock_stove.async_get_state.return_value = replace(
+        stove_state, power_state=PowerState.ALARM
+    )
+    await setup_entry.runtime_data.async_refresh()
+    mock_stove.async_set_power.return_value = _outcome(
+        PowerResult.TOGGLED, PowerState.ALARM
+    )
+    await _turn(hass, "turn_off")
+
+    mock_stove.async_read.return_value = int(PowerState.ALARM_MEMORY)
+    mock_stove.async_get_state.return_value = replace(
+        stove_state, power_state=PowerState.ALARM_MEMORY
+    )
+    await _tick(hass, freezer)
+    assert _mode(hass) == ("off", "off")
+    assert not _notifications(hass)
+
+    await _tick(hass, freezer, POWER_CONFIRM_TIMEOUT + 1)
+    assert _mode(hass) == ("heat", "off")
+    assert _notifications(hass)
 
 
 async def test_failed_and_unknown_reads_are_not_confirmation(
@@ -599,6 +688,7 @@ async def test_detached_poll_leaves_replacement_pending(
     [
         (PowerState.FINAL_CLEANING, "final_cleaning"),
         (PowerState.STANDBY, "standby"),
+        (PowerState.ALARM, "alarm"),
         (PowerState.ALARM_MEMORY, "alarm"),
         (PowerState(42), "unknown_power_state"),
     ],
@@ -610,6 +700,8 @@ async def test_blocked_power_command_is_explained(
     with pytest.raises(HomeAssistantError) as error:
         await _turn(hass, "turn_on")
     assert error.value.translation_key == key
+    if key == "alarm":
+        assert "Turn it off" in str(error.value)
     # A blocked command leaves no pending guard, so a later retry is sent.
     with pytest.raises(HomeAssistantError):
         await _turn(hass, "turn_on")

@@ -45,7 +45,7 @@ _LOGGER = logging.getLogger(__name__)
 
 _AWAITING_FLAME = frozenset({PowerState.AWAITING_FLAME_1, PowerState.AWAITING_FLAME_2})
 _CONFIRMS_ON = _AWAITING_FLAME | {PowerState.LIGHTING, PowerState.RUNNING}
-_CONFIRMS_OFF = frozenset({PowerState.OFF})
+_CONFIRMS_OFF = frozenset({PowerState.FINAL_CLEANING, PowerState.OFF})
 _ALARMS = frozenset({PowerState.ALARM, PowerState.ALARM_MEMORY})
 
 
@@ -170,11 +170,17 @@ class PstoveClimate(PstoveEntity, ClimateEntity):
             state = None
         if state is not None:
             self._power.direct_read = (state, read_at)
-            if state != pending.optimistic_while:
+            if state != pending.optimistic_while and not (
+                pending.resetting_alarm and state in _ALARMS
+            ):
                 pending.optimistic_while = None
 
         requested = "on" if pending.on else "off"
-        if state in _ALARMS:
+        # An unacknowledged off toggle may also have been an alarm reset.
+        alarm_interrupts = pending.on or (
+            pending.acknowledged and not pending.resetting_alarm
+        )
+        if state in _ALARMS and alarm_interrupts:
             self._finish_power(
                 f"The stove reported an alarm after the power {requested} command. "
                 "Check the stove."
@@ -259,11 +265,14 @@ class PstoveClimate(PstoveEntity, ClimateEntity):
 
     @property
     def hvac_mode(self) -> HVACMode:
+        if (pending := self._power.pending) is not None and pending.optimistic:
+            return HVACMode.HEAT if pending.on else HVACMode.OFF
         state = self._power_state
+        # The thermostat must offer switching off to reset an alarm.
+        if state in _ALARMS:
+            return HVACMode.HEAT
         # Standby is armed: the stove relights when the room cools.
         on = state.is_on or state == PowerState.STANDBY
-        if (pending := self._power.pending) is not None and pending.optimistic:
-            on = pending.on
         return HVACMode.HEAT if on else HVACMode.OFF
 
     @property
@@ -334,6 +343,7 @@ class PstoveClimate(PstoveEntity, ClimateEntity):
                     on,
                     monotonic() + POWER_CONFIRM_TIMEOUT,
                     optimistic_while=outcome.state,
+                    resetting_alarm=outcome.state in _ALARMS,
                 )
         if outcome.result == PowerResult.BLOCKED:
             raise _blocked_error(outcome.state)

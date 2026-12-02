@@ -124,26 +124,32 @@ actions. Target the thermostat with `climate.turn_on`, `climate.turn_off`,
 `climate.set_preset_mode` (for example, `Level 3`). Use `switch.turn_on` and
 `switch.turn_off` for preferences, and `select.select_option` for fan regulation.
 
-The power state is read under the client's command lock before toggling. No
-toggle is sent during final cleaning, standby, an alarm, or an unknown state;
-the action fails with an explanation instead.
+The client reads the power state under its command lock before toggling.
+Final cleaning, standby, and unknown states block both power commands.
+In alarm or alarm memory, the thermostat shows Heat mode with an Off action
+so you can turn it off to reset the alarm, including from HomeKit. Wait for
+final cleaning to finish before turning the stove on again.
 
 The stove acknowledges a power command at once but reports the new power state
 only when its start or shutdown sequence begins, often a minute or more later.
-The thermostat initially shows the requested mode (`preheating` while starting)
-and reads the power state every 10 seconds. If the reported state changes, the
-thermostat shows the new state. Awaiting flame, lighting, or running confirms a
-start; only off confirms a shutdown. While awaiting flame, the thermostat
-shows `preheating`.
+The thermostat reads the power state every 10 seconds while a command is
+pending. Once the stove acknowledges the command, the thermostat shows the
+requested mode until the reported state changes or the command times out.
+During an acknowledged alarm reset, it stays in Off mode while the board
+reports either alarm state, up to the confirmation timeout. Awaiting flame,
+lighting, or running confirms a start; final cleaning or off confirms a
+shutdown or alarm reset. While awaiting flame, the thermostat shows
+`preheating`.
 
 Because the power command is a toggle, a repeated command is ignored and a
 conflicting one is rejected while the outcome is uncertain, even if the stove
 did not acknowledge the command. The guard clears automatically when the
-board confirms the requested state or reports an alarm. Intermediate states
-such as standby and cleaning leave the guard in place.
+board confirms the request. An alarm also ends a pending start or an
+acknowledged shutdown from a non-alarm state. A pending reset stays guarded
+while the alarm is still reported.
 
-If the board reports an alarm or the command is still unconfirmed after
-3 minutes, the thermostat returns to the reported state and raises a persistent
+If an alarm ends the command or the command is still unconfirmed after
+3 minutes, the thermostat shows the reported state and raises a persistent
 notification. After a timeout, it keeps polling and guarding the toggle.
 The guard persists when the integration reloads or its options change. To
 reset it manually, check the stove first, then press **Clear pending power

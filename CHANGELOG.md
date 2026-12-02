@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0]
+
+### Added
+
+- Turn off the thermostat to reset an alarm or alarm memory. The thermostat
+  shows Heat mode with an Off action before the reset and switches to Off mode
+  once the stove acknowledges it. Turning on is blocked while the alarm is
+  present. Requires aiopelletstove 1.3.0.
+
+### Fixed
+
+- Confirm shutdown when the board reports final cleaning or off, avoiding a
+  false timeout during normal cleaning.
+
 ## [1.1.1]
 
 ### Fixed
@@ -61,6 +75,7 @@ All notable changes to this project are documented here. The format follows
 - Use the Wi-Fi module MAC as device identity when the local identity endpoint
   provides it. Update the connection address without replacing existing entities.
 
+[1.2.0]: https://github.com/voluzi/ha-pstove/releases/tag/v1.2.0
 [1.1.1]: https://github.com/voluzi/ha-pstove/releases/tag/v1.1.1
 [1.1.0]: https://github.com/voluzi/ha-pstove/releases/tag/v1.1.0
 [1.0.1]: https://github.com/voluzi/ha-pstove/releases/tag/v1.0.1

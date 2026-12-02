@@ -84,7 +84,7 @@
       "message": "The stove is in standby. Use the stove controls to switch it on or off."
     },
     "alarm": {
-      "message": "The stove reports an alarm. Clear it on the stove before using power commands."
+      "message": "The stove reports an alarm. Turn it off to reset the alarm before turning it on."
     },
     "power_unacknowledged": {
       "message": "The stove did not answer the power command. It may still act on it; its power state is being checked."
