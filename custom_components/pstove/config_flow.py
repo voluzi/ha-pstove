@@ -4,9 +4,12 @@ from math import isfinite
 from typing import TYPE_CHECKING, Any
 
 from aiopelletstove import (
+    TECHNICAL_REGISTERS,
     PelletStove,
+    PelletStoveAuthError,
     PelletStoveConnectionError,
     PelletStoveError,
+    PelletStoveResponseError,
     PelletStoveValueError,
 )
 from homeassistant.components.sensor import SensorDeviceClass
@@ -20,11 +23,15 @@ from homeassistant.const import CONF_HOST, CONF_NAME, UnitOfPower
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
 if TYPE_CHECKING:
@@ -36,8 +43,10 @@ else:
         import voluptuous as vol
 
 from .const import (
+    CONF_PIN,
     CONF_POWER_SENSOR,
     CONF_POWER_THRESHOLD,
+    CONF_REMOVE_PIN,
     CONF_SCAN_INTERVAL,
     DEFAULT_NAME,
     DEFAULT_POWER_THRESHOLD,
@@ -77,9 +86,12 @@ class PstoveConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             host = str(user_input[CONF_HOST]).strip().lower().rstrip(".")
+            remove_pin = entry is not None and user_input.get(CONF_REMOVE_PIN, False)
+            pin = None if remove_pin else user_input.get(CONF_PIN, "").strip() or None
             try:
                 client = PelletStove(
                     host,
+                    pin=pin,
                     session=async_get_clientsession(self.hass),
                     timeout=REQUEST_TIMEOUT,
                 )
@@ -91,13 +103,29 @@ class PstoveConfigFlow(ConfigFlow, domain=DOMAIN):
                     for other in self._async_current_entries()
                 ):
                     return self.async_abort(reason="already_configured")
+                validating_pin = False
                 try:
                     await client.async_get_state(include_diagnostics=False)
+                    if pin is not None:
+                        validating_pin = True
+                        await client.async_read(TECHNICAL_REGISTERS[0])
+                except PelletStoveAuthError as err:
+                    if str(err) == "Register response is missing authLevel":
+                        errors["base"] = "cannot_read_technical"
+                    else:
+                        errors[CONF_PIN] = "invalid_pin"
                 except PelletStoveConnectionError:
                     errors["base"] = "cannot_connect"
+                except PelletStoveResponseError:
+                    errors["base"] = (
+                        "cannot_read_technical" if validating_pin else "unknown"
+                    )
                 except PelletStoveError:
                     errors["base"] = "unknown"
                 else:
+                    connection_data = {CONF_HOST: host}
+                    if pin is not None:
+                        connection_data[CONF_PIN] = pin
                     try:
                         mac = await async_get_stove_mac(self.hass, host)
                     except StoveIdentityUnavailableError:
@@ -115,7 +143,7 @@ class PstoveConfigFlow(ConfigFlow, domain=DOMAIN):
                         )
                         return self.async_create_entry(
                             title=name,
-                            data={CONF_HOST: host, CONF_NAME: name},
+                            data={**connection_data, CONF_NAME: name},
                         )
                     current_host = entry.data[CONF_HOST]
                     expected = entry.unique_id
@@ -124,9 +152,10 @@ class PstoveConfigFlow(ConfigFlow, domain=DOMAIN):
                     else:
                         matches = mac == expected
                     if matches:
-                        return self.async_update_reload_and_abort(
-                            entry, data_updates={CONF_HOST: host}
-                        )
+                        data = {**entry.data, **connection_data}
+                        if remove_pin:
+                            data.pop(CONF_PIN, None)
+                        return self.async_update_reload_and_abort(entry, data=data)
                     errors["base"] = "unique_id_mismatch"
 
         schema: dict[Any, Any] = {
@@ -136,10 +165,18 @@ class PstoveConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         if entry is None:
             schema[vol.Optional(CONF_NAME, default=DEFAULT_NAME)] = str
+        schema[vol.Optional(CONF_PIN)] = TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+        )
+        if entry is not None and entry.data.get(CONF_PIN):
+            schema[vol.Optional(CONF_REMOVE_PIN, default=False)] = BooleanSelector()
         return self.async_show_form(
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(schema), user_input
+                vol.Schema(schema),
+                {key: value for key, value in user_input.items() if key != CONF_PIN}
+                if user_input is not None
+                else None,
             ),
             errors=errors,
         )

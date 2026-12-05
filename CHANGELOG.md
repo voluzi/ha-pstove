@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0]
+
+### Added
+
+- Accept an optional installer PIN to expose writable technical settings and
+  read-only technical diagnostics. Requires aiopelletstove 1.4.0.
+  Control panel lock and air channeling remain numeric until their mode meanings
+  are confirmed. Extra register units are deferred until they can be verified.
+
 ## [1.2.0]
 
 ### Added
@@ -75,6 +84,7 @@ All notable changes to this project are documented here. The format follows
 - Use the Wi-Fi module MAC as device identity when the local identity endpoint
   provides it. Update the connection address without replacing existing entities.
 
+[1.3.0]: https://github.com/voluzi/ha-pstove/releases/tag/v1.3.0
 [1.2.0]: https://github.com/voluzi/ha-pstove/releases/tag/v1.2.0
 [1.1.1]: https://github.com/voluzi/ha-pstove/releases/tag/v1.1.1
 [1.1.0]: https://github.com/voluzi/ha-pstove/releases/tag/v1.1.0

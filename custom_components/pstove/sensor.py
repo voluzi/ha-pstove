@@ -1,5 +1,6 @@
 """Status and diagnostic sensors."""
 
+from aiopelletstove import TECHNICAL_REGISTERS
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -11,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import PstoveConfigEntry
-from .entity import PstoveEntity
+from .entity import PstoveEntity, PstoveTechnicalEntity
 
 SENSORS = (
     SensorEntityDescription(
@@ -88,6 +89,12 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     async_add_entities(PstoveSensor(entry, description) for description in SENSORS)
+    if (coordinator := entry.runtime_data.technical) is not None:
+        async_add_entities(
+            PstoveTechnicalSensor(entry, coordinator, register)
+            for register in TECHNICAL_REGISTERS
+            if register.read_only
+        )
 
 
 class PstoveSensor(PstoveEntity, SensorEntity):
@@ -109,3 +116,7 @@ class PstoveSensor(PstoveEntity, SensorEntity):
     @property
     def available(self) -> bool:
         return super().available and self.native_value is not None
+
+
+class PstoveTechnicalSensor(PstoveTechnicalEntity, SensorEntity):
+    _attr_entity_category = EntityCategory.DIAGNOSTIC

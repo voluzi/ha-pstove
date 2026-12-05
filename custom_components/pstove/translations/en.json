@@ -7,14 +7,24 @@
         "description": "Enter the stove hostname or address.",
         "data": {
           "host": "Host",
-          "name": "Name"
+          "name": "Name",
+          "pin": "Installer PIN"
+        },
+        "data_description": {
+          "pin": "Optional. Enter the installer PIN to show technical settings and diagnostics."
         }
       },
       "reconfigure": {
-        "title": "Update the stove address",
+        "title": "Update stove connection settings",
         "description": "Enter the hostname or address of the same stove.",
         "data": {
-          "host": "Host"
+          "host": "Host",
+          "pin": "Installer PIN",
+          "remove_pin": "Remove installer PIN"
+        },
+        "data_description": {
+          "pin": "Enter a new installer PIN or leave blank to keep the saved PIN.",
+          "remove_pin": "Clear the saved PIN and remove technical entities, even if a new PIN is entered."
         }
       }
     },
@@ -22,11 +32,13 @@
       "cannot_connect": "Unable to connect to the stove.",
       "unknown": "The stove returned an unexpected response.",
       "invalid_host": "Enter a hostname or address without a URL scheme or path.",
-      "unique_id_mismatch": "The new address could not be verified as the same stove."
+      "unique_id_mismatch": "The new address could not be verified as the same stove.",
+      "invalid_pin": "The stove did not accept the installer PIN.",
+      "cannot_read_technical": "The stove did not return the expected technical registers."
     },
     "abort": {
       "already_configured": "This stove is already configured.",
-      "reconfigure_successful": "The stove address was updated."
+      "reconfigure_successful": "The stove connection settings were updated."
     }
   },
   "options": {
@@ -58,6 +70,229 @@
     "binary_sensor": {
       "board_state_mismatch": {
         "name": "Board state mismatch"
+      }
+    },
+    "number": {
+      "enable_air_channeling": {
+        "name": "Air channeling mode"
+      },
+      "speed_blow_2_1": {
+        "name": "Fan 2 power 1"
+      },
+      "speed_blow_2_2": {
+        "name": "Fan 2 power 2"
+      },
+      "speed_blow_2_3": {
+        "name": "Fan 2 power 3"
+      },
+      "speed_blow_2_4": {
+        "name": "Fan 2 power 4"
+      },
+      "speed_blow_2_5": {
+        "name": "Fan 2 power 5"
+      },
+      "speed_blow_3_1": {
+        "name": "Fan 3 power 1"
+      },
+      "speed_blow_3_2": {
+        "name": "Fan 3 power 2"
+      },
+      "speed_blow_3_3": {
+        "name": "Fan 3 power 3"
+      },
+      "speed_blow_3_4": {
+        "name": "Fan 3 power 4"
+      },
+      "speed_blow_3_5": {
+        "name": "Fan 3 power 5"
+      },
+      "halt_restart": {
+        "name": "Restart delay"
+      },
+      "suck_min_off": {
+        "name": "Minimum extraction time at shutdown"
+      },
+      "preload_lights": {
+        "name": "Ignition preload time"
+      },
+      "waiting_fire": {
+        "name": "Flame wait time"
+      },
+      "exh_speed_preload": {
+        "name": "Preload exhaust speed"
+      },
+      "delta_on_off_auto": {
+        "name": "Automatic on/off temperature difference"
+      },
+      "delay_off_auto": {
+        "name": "Automatic shutdown delay"
+      },
+      "output_change": {
+        "name": "Power change delay"
+      },
+      "blower_off": {
+        "name": "Blower speed at shutdown"
+      },
+      "keyboard_lock": {
+        "name": "Control panel lock"
+      },
+      "black_out": {
+        "name": "Power outage time"
+      },
+      "pellet_type": {
+        "name": "Pellet type"
+      },
+      "chimney_type": {
+        "name": "Chimney type"
+      }
+    },
+    "sensor": {
+      "extractor_initial_cleaning_speed": {
+        "name": "Extractor initial cleaning speed"
+      },
+      "extractor_startup_speed": {
+        "name": "Extractor startup speed"
+      },
+      "extractor_ignition_speed": {
+        "name": "Extractor ignition speed"
+      },
+      "extractor_preload_speed": {
+        "name": "Extractor preload speed"
+      },
+      "extractor_preheating_speed": {
+        "name": "Extractor preheating speed"
+      },
+      "extractor_power1_speed": {
+        "name": "Extractor power 1"
+      },
+      "extractor_power2_speed": {
+        "name": "Extractor power 2"
+      },
+      "extractor_power3_speed": {
+        "name": "Extractor power 3"
+      },
+      "extractor_power4_speed": {
+        "name": "Extractor power 4"
+      },
+      "extractor_power5_speed": {
+        "name": "Extractor power 5"
+      },
+      "extractor_waiting_speed": {
+        "name": "Extractor waiting speed"
+      },
+      "extractor_cleaning_speed": {
+        "name": "Extractor cleaning speed"
+      },
+      "timeout_minutes": {
+        "name": "Start timeout"
+      },
+      "ignition_minutes": {
+        "name": "Ignition time"
+      },
+      "cadence_fire_pot_cleaning": {
+        "name": "Fire pot cleaning interval"
+      },
+      "screw_on": {
+        "name": "Auger on time"
+      },
+      "screw_start": {
+        "name": "Auger start time"
+      },
+      "screw_power1": {
+        "name": "Auger time at power 1"
+      },
+      "screw_power2": {
+        "name": "Auger time at power 2"
+      },
+      "screw_power3": {
+        "name": "Auger time at power 3"
+      },
+      "screw_power4": {
+        "name": "Auger time at power 4"
+      },
+      "screw_power5": {
+        "name": "Auger time at power 5"
+      },
+      "delay_alarms": {
+        "name": "Alarm delay"
+      },
+      "time_fire_pot_cleaning": {
+        "name": "Fire pot cleaning time"
+      },
+      "minimum_threshol": {
+        "name": "Minimum flue temperature threshold"
+      },
+      "maximum_threshol": {
+        "name": "Maximum flue temperature threshold"
+      },
+      "threshol_blower": {
+        "name": "Blower temperature threshold"
+      },
+      "exhaust_motor_on": {
+        "name": "Exhaust motor on speed"
+      },
+      "exhaust_motor_start": {
+        "name": "Exhaust motor start speed"
+      },
+      "exhaust_motor_power_1": {
+        "name": "Exhaust motor power 1"
+      },
+      "exhaust_motor_power_2": {
+        "name": "Exhaust motor power 2"
+      },
+      "exhaust_motor_power_3": {
+        "name": "Exhaust motor power 3"
+      },
+      "exhaust_motor_power_4": {
+        "name": "Exhaust motor power 4"
+      },
+      "exhaust_motor_power_5": {
+        "name": "Exhaust motor power 5"
+      },
+      "speed_blower_power_1": {
+        "name": "Blower power 1"
+      },
+      "speed_blower_power_2": {
+        "name": "Blower power 2"
+      },
+      "speed_blower_power_3": {
+        "name": "Blower power 3"
+      },
+      "speed_blower_power_4": {
+        "name": "Blower power 4"
+      },
+      "speed_blower_power_5": {
+        "name": "Blower power 5"
+      },
+      "threhol_off": {
+        "name": "Shutdown temperature threshold"
+      },
+      "exhaust_suck_speed_in_cleaning": {
+        "name": "Exhaust speed during cleaning"
+      },
+      "screw_cleaning": {
+        "name": "Auger cleaning time"
+      },
+      "encoder": {
+        "name": "Encoder enabled"
+      },
+      "breaking_time": {
+        "name": "Braking time"
+      },
+      "initial_cleaning": {
+        "name": "Initial cleaning time"
+      },
+      "pre_heat_time": {
+        "name": "Preheating time"
+      },
+      "initial_cleaning_exhaust_speed": {
+        "name": "Initial cleaning exhaust speed"
+      },
+      "pre_heat_exhaust_speed": {
+        "name": "Preheating exhaust speed"
+      },
+      "waiting_exhspeed": {
+        "name": "Waiting exhaust speed"
       }
     }
   },

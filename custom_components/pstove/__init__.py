@@ -1,12 +1,14 @@
 """Native local polling integration for pellet stoves."""
 
-from aiopelletstove import PelletStove
+from aiopelletstove import TECHNICAL_REGISTERS, PelletStove
 from homeassistant.components import persistent_notification
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
+    CONF_PIN,
     CONF_REGISTRY_ID,
     DOMAIN,
     ENTRY_MINOR_VERSION,
@@ -17,6 +19,8 @@ from .const import (
 from .coordinator import PstoveConfigEntry, PstoveDataUpdateCoordinator
 from .identity import StoveIdentityUnavailableError, async_get_stove_mac
 from .power import power_trackers
+
+_TECHNICAL_KEYS = {register.name for register in TECHNICAL_REGISTERS}
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: PstoveConfigEntry) -> bool:
@@ -45,13 +49,23 @@ async def async_migrate_entry(hass: HomeAssistant, entry: PstoveConfigEntry) -> 
 async def async_setup_entry(hass: HomeAssistant, entry: PstoveConfigEntry) -> bool:
     client = PelletStove(
         entry.data[CONF_HOST],
+        pin=entry.data.get(CONF_PIN),
         session=async_get_clientsession(hass),
         timeout=REQUEST_TIMEOUT,
     )
     coordinator = PstoveDataUpdateCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
+    if coordinator.technical is None:
+        registry = er.async_get(hass)
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if entity.translation_key in _TECHNICAL_KEYS:
+                registry.async_remove(entity.entity_id)
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if coordinator.technical is not None:
+        entry.async_create_background_task(
+            hass, coordinator.technical.async_refresh(), "pstove technical refresh"
+        )
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 

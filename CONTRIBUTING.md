@@ -20,7 +20,7 @@ pytest -q
 ```
 
 Tests use a simulated client; no physical device is needed. The test requirements
-pin `aiopelletstove==1.3.0`. The default harness targets Home Assistant 2026.11.2.
+pin `aiopelletstove==1.4.0`. The default harness targets Home Assistant 2026.11.3.
 CI also checks 2025.4.4 and 2026.2.3.
 
 ## Releases

@@ -27,3 +27,18 @@ async def test_sensor_metadata_and_values(hass, setup_entry):
 async def test_diagnostic_sensor_category(hass, setup_entry, key):
     entity = er.async_get(hass).async_get(f"sensor.pellet_stove_{key}")
     assert entity.entity_category is EntityCategory.DIAGNOSTIC
+
+
+async def test_technical_sensors_need_pin(hass, setup_entry):
+    assert hass.states.get("sensor.pellet_stove_extractor_power_1") is None
+    assert hass.states.get("sensor.pellet_stove_ignition_time") is None
+
+
+async def test_technical_sensor_values(hass, setup_pin_entry):
+    registry = er.async_get(hass)
+    for key, value in (("extractor_power_1", "65"), ("ignition_time", "0")):
+        entity_id = f"sensor.pellet_stove_{key}"
+        assert hass.states.get(entity_id).state == value
+        assert (
+            registry.async_get(entity_id).entity_category is EntityCategory.DIAGNOSTIC
+        )
