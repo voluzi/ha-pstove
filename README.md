@@ -15,6 +15,7 @@ preferences, and monitor heating and maintenance.
 - On and off control, a temperature setpoint, and five power presets.
 - Standby, buzzer, and fan settings, including two independent regulation controls.
 - Room and flue temperatures, current power, fan speed, alarms, and usage counters.
+- Optional installer settings and diagnostics on stoves with compatible technical registers.
 
 ## Compatibility
 
@@ -27,8 +28,8 @@ guarantee compatibility. The integration requires Home Assistant **2025.4.4
 or later**.
 
 The integration uses [`aiopelletstove`](https://github.com/voluzi/aiopelletstove)
-with a five-second timeout per HTTP request. The local API uses plain HTTP
-without a login handshake. Keep it on your local network.
+with a five-second timeout per HTTP request. The local API uses plain HTTP.
+Only technical registers require an installer login. Keep it on your local network.
 
 ## Installation
 
@@ -68,6 +69,18 @@ existing entry. If the module cannot report a MAC, Home Assistant uses the
 configured host as its identity. For these modules, use a stable DNS name or
 a DHCP reservation. If the configured host itself must change, remove the
 entry and add it again.
+
+To expose installer settings, enter the installer PIN during setup or
+**Reconfigure**. The stove verifies the PIN before Home Assistant saves it.
+Leave the PIN blank in **Reconfigure** to keep the saved PIN, or turn on
+**Remove installer PIN** to clear it and remove the technical entities.
+The first technical read runs in the background during setup. The integration
+then polls these registers every five minutes and uses the stove's readback
+to update a setting immediately after a successful write.
+
+On this board, **Fan 3 power 1** and **Fan 3 power 2** set the Fan 3 air blower
+voltage at those power levels. On some stoves with a mechanical cleaner, the
+same registers (0x3D and 0x3E) hold cleaner settings.
 
 Under **Configure**, the polling interval defaults to 10 seconds and accepts
 10–300 seconds. Routine polls refresh the stove's operating state and reuse
@@ -115,6 +128,9 @@ Names below are shown without the device name prefix.
 | Sensor | Partial hours | Operating time on the stove's partial counter | h |
 | Binary sensor | Board state mismatch | Sustained disagreement with the configured external power sensor | — |
 | Button | Clear pending power command | Reset the local power guard and dismiss its notification | — |
+
+With an installer PIN, Home Assistant also shows writable technical registers
+as configuration numbers and read-only technical registers as diagnostic sensors.
 
 ## Actions
 

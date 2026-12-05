@@ -2,7 +2,7 @@ from importlib.util import find_spec
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from aiopelletstove import FanRegulation, PowerState, StoveState
+from aiopelletstove import TECHNICAL_REGISTERS, FanRegulation, PowerState, StoveState
 
 from custom_components.pstove.const import DOMAIN
 
@@ -42,12 +42,20 @@ def stove_state():
 
 
 @pytest.fixture
-def mock_stove(stove_state):
+def stove_factory(stove_state):
     with patch("custom_components.pstove.PelletStove", autospec=True) as factory:
         client = factory.return_value
         client.async_get_state.return_value = stove_state
+        client.async_read_many.return_value = {
+            reg.name: reg.minimum for reg in TECHNICAL_REGISTERS
+        }
         with patch("custom_components.pstove.config_flow.PelletStove", factory):
-            yield client
+            yield factory
+
+
+@pytest.fixture
+def mock_stove(stove_factory):
+    return stove_factory.return_value
 
 
 @pytest.fixture
@@ -77,3 +85,16 @@ async def setup_entry(hass, entry, mock_stove):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
+
+
+@pytest.fixture
+def pin_entry(hass, entry):
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "pin": "1234"})
+    return entry
+
+
+@pytest.fixture
+async def setup_pin_entry(hass, pin_entry, mock_stove):
+    assert await hass.config_entries.async_setup(pin_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return pin_entry
