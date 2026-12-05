@@ -9,6 +9,7 @@ from aiopelletstove import (
     PelletStove,
     PelletStoveAuthError,
     PelletStoveError,
+    PelletStoveValueError,
     Register,
     StoveState,
 )
@@ -57,10 +58,11 @@ class PstoveTechnicalCoordinator(DataUpdateCoordinator[dict[str, Value]]):
     async def async_write_register(self, register: Register, value: float) -> None:
         try:
             readback = await self.client.async_write(register, value)
-        except PelletStoveAuthError:
-            self.async_set_update_error(UpdateFailed(_AUTH_ERROR))
+        except PelletStoveValueError:
             raise
-        except PelletStoveError:
+        except PelletStoveError as err:
+            if isinstance(err, PelletStoveAuthError):
+                self.async_set_update_error(UpdateFailed(_AUTH_ERROR))
             if self.config_entry is not None:
                 self.config_entry.async_create_background_task(
                     self.hass, self.async_request_refresh(), "pstove technical refresh"

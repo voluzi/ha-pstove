@@ -2,16 +2,16 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from aiohttp import ClientConnectionError
 from aiopelletstove import (
     TECHNICAL_REGISTERS,
     PelletStove,
-    PelletStoveAuthError,
     PelletStoveConnectionError,
-    PelletStoveRejectedError,
     PelletStoveResponseError,
 )
 from homeassistant import config_entries, data_entry_flow
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 
 async def test_user_flow_normalizes_host(hass, mock_stove, aioclient_mock):
@@ -37,6 +37,7 @@ async def test_user_flow_accepts_installer_pin(
     hass, stove_factory, mock_stove, aioclient_mock
 ):
     aioclient_mock.get("http://stove.example/api/id", status=404)
+    aioclient_mock.post("http://stove.example/ajax/login", json={"logged": True})
     with patch(
         "homeassistant.config_entries.ConfigEntries.async_setup", return_value=True
     ):
@@ -54,31 +55,41 @@ async def test_user_flow_accepts_installer_pin(
 
 
 @pytest.mark.parametrize(
-    "error,expected",
+    "login,registers,expected",
     [
-        (PelletStoveAuthError("Installer PIN rejected"), {"pin": "invalid_pin"}),
-        (PelletStoveConnectionError, {"base": "cannot_connect"}),
+        ({"logged": False}, None, {"pin": "invalid_pin"}),
+        ({}, None, {"base": "cannot_read_technical"}),
         (
-            PelletStoveAuthError("Register response is missing authLevel"),
+            {"logged": True},
+            {},
             {"base": "cannot_read_technical"},
         ),
         (
-            PelletStoveResponseError(
-                "Missing register: extractor_initial_cleaning_speed"
-            ),
+            {"logged": True},
+            {"authLevel": 1, "eep": []},
             {"base": "cannot_read_technical"},
         ),
         (
-            PelletStoveRejectedError("Stove rejected the request"),
+            {"logged": True},
+            {"authLevel": 1, "result": False},
             {"base": "cannot_read_technical"},
         ),
+        ({"logged": True}, ClientConnectionError(), {"base": "cannot_connect"}),
     ],
 )
 async def test_protected_read_validation_errors(
-    hass, aioclient_mock, mock_stove, error, expected
+    hass, aioclient_mock, mock_stove, login, registers, expected
 ):
     aioclient_mock.get("http://stove.example/api/id", status=404)
-    mock_stove.async_read.side_effect = error
+    aioclient_mock.post("http://stove.example/ajax/login", json=login)
+    if isinstance(registers, ClientConnectionError):
+        aioclient_mock.post("http://stove.example/ajax/get-registers", exc=registers)
+    elif registers is not None:
+        aioclient_mock.post("http://stove.example/ajax/get-registers", json=registers)
+    client = PelletStove(
+        "stove.example", pin="1234", session=async_get_clientsession(hass)
+    )
+    mock_stove.async_read.side_effect = client.async_read
     result = await hass.config_entries.flow.async_init(
         "pstove",
         context={"source": config_entries.SOURCE_USER},
@@ -86,6 +97,8 @@ async def test_protected_read_validation_errors(
     )
     assert result["type"] is data_entry_flow.FlowResultType.FORM
     assert result["errors"] == expected
+    if registers is None:
+        mock_stove.async_read.assert_not_awaited()
 
 
 async def test_reconfigure_can_clear_pin(
@@ -154,17 +167,22 @@ async def test_reconfigure_blank_pin_keeps_access_at_new_host(
     mock_stove.async_read.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    "saved_pin,new_pin", [(None, None), (None, "1234"), ("1234", None)]
+)
 async def test_same_mac_at_another_host_updates_existing_entry(
-    hass, mock_stove, aioclient_mock, reload_entry
+    hass, mock_stove, aioclient_mock, reload_entry, saved_pin, new_pin
 ):
     aioclient_mock.get("http://stove.example/api/id", json={"mac": "020000000001"})
     aioclient_mock.get(
         "http://new-stove.example/api/id", json={"mac": "02:00:00:00:00:01"}
     )
+    aioclient_mock.post("http://stove.example/ajax/login", json={"logged": True})
+    aioclient_mock.post("http://new-stove.example/ajax/login", json={"logged": True})
     first = await hass.config_entries.flow.async_init(
         "pstove",
         context={"source": config_entries.SOURCE_USER},
-        data={"host": "stove.example"},
+        data={"host": "stove.example", **({"pin": saved_pin} if saved_pin else {})},
     )
     await hass.async_block_till_done()
 
@@ -173,11 +191,12 @@ async def test_same_mac_at_another_host_updates_existing_entry(
     second = await hass.config_entries.flow.async_init(
         "pstove",
         context={"source": config_entries.SOURCE_USER},
-        data={"host": "new-stove.example"},
+        data={"host": "new-stove.example", **({"pin": new_pin} if new_pin else {})},
     )
     await hass.async_block_till_done()
     assert second["reason"] == "already_configured"
     assert entry.data["host"] == "new-stove.example"
+    assert entry.data.get("pin") == (new_pin or saved_pin)
     reload_entry.assert_awaited_once_with(entry.entry_id)
 
 

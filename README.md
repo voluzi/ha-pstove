@@ -78,8 +78,9 @@ The first technical read runs in the background during setup. The integration
 then polls these registers every five minutes and uses the stove's readback
 to update a setting immediately after a successful write.
 
-On stoves with a mechanical cleaner, the registers shown as **Fan 3 power 1**
-and **Fan 3 power 2** control the cleaner's cadence and duration.
+On this board, **Fan 3 power 1** and **Fan 3 power 2** set the Fan 3 air blower
+voltage at those power levels. On some stoves with a mechanical cleaner, the
+same registers (0x3D and 0x3E) hold cleaner settings.
 
 Under **Configure**, the polling interval defaults to 10 seconds and accepts
 10–300 seconds. Routine polls refresh the stove's operating state and reuse

@@ -1,12 +1,18 @@
 """Controls for writable installer registers."""
 
-from aiopelletstove import TECHNICAL_REGISTERS, PelletStoveError, Register
+from aiopelletstove import (
+    TECHNICAL_REGISTERS,
+    PelletStoveError,
+    PelletStoveValueError,
+    Register,
+)
 from homeassistant.components.number import NumberEntity
 from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import DOMAIN
 from .coordinator import PstoveConfigEntry, PstoveTechnicalCoordinator
 from .entity import PstoveTechnicalEntity
 
@@ -51,5 +57,15 @@ class PstoveNumber(PstoveTechnicalEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         try:
             await self.coordinator.async_write_register(self._register, value)
+        except PelletStoveValueError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_technical_value",
+                translation_placeholders={
+                    "minimum": f"{self.native_min_value:g}",
+                    "maximum": f"{self.native_max_value:g}",
+                    "step": f"{self.native_step:g}",
+                },
+            ) from err
         except PelletStoveError as err:
             raise HomeAssistantError("Pellet stove command failed") from err

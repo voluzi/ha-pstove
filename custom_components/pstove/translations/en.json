@@ -303,6 +303,9 @@
     }
   },
   "exceptions": {
+    "invalid_technical_value": {
+      "message": "Enter a value between {minimum} and {maximum} in increments of {step}."
+    },
     "whole_temperature_required": {
       "message": "Target temperature must be a whole number of degrees Celsius."
     },

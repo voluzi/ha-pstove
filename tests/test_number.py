@@ -6,13 +6,16 @@ from importlib.util import find_spec
 import pytest
 from aiopelletstove import (
     TECHNICAL_REGISTERS,
+    PelletStove,
     PelletStoveAuthError,
     PelletStoveResponseError,
+    PelletStoveValueError,
 )
 from aiopelletstove.registers import DELTA_ON_OFF_AUTO, SPEED_BLOW_2_1
 from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 if find_spec("pytest_homeassistant"):
@@ -138,8 +141,34 @@ async def test_technical_number_writes_decoded_value(
     assert hass.states.get("sensor.pellet_stove_extractor_power_1").state == "65"
 
 
-async def test_failed_write_refreshes_technical_state(
+async def test_off_step_write_reports_valid_increment(
     hass, setup_pin_entry, mock_stove
+):
+    client = PelletStove(
+        "stove.example", pin="1234", session=async_get_clientsession(hass)
+    )
+    mock_stove.async_write.side_effect = client.async_write
+    mock_stove.async_read_many.reset_mock()
+    entity_id = "number.pellet_stove_automatic_on_off_temperature_difference"
+    with pytest.raises(HomeAssistantError) as error:
+        await hass.services.async_call(
+            "number", "set_value", {"entity_id": entity_id, "value": 1.3}, blocking=True
+        )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert error.value.translation_key == "invalid_technical_value"
+    assert error.value.translation_placeholders == {
+        "minimum": "0",
+        "maximum": "15",
+        "step": "0.5",
+    }
+    assert isinstance(error.value.__cause__, PelletStoveValueError)
+    mock_stove.async_read_many.assert_not_awaited()
+    assert float(hass.states.get(entity_id).state) == 0
+
+
+@pytest.mark.parametrize("error_type", [PelletStoveResponseError, PelletStoveAuthError])
+async def test_failed_write_refreshes_technical_state(
+    hass, setup_pin_entry, mock_stove, error_type
 ):
     entity_id = "number.pellet_stove_fan_2_power_1"
     mock_stove.async_read_many.reset_mock()
@@ -147,7 +176,7 @@ async def test_failed_write_refreshes_technical_state(
         **mock_stove.async_read_many.return_value,
         SPEED_BLOW_2_1.name: 125,
     }
-    mock_stove.async_write.side_effect = PelletStoveResponseError
+    mock_stove.async_write.side_effect = error_type
     with pytest.raises(HomeAssistantError, match="Pellet stove command failed"):
         await hass.services.async_call(
             "number", "set_value", {"entity_id": entity_id, "value": 125}, blocking=True

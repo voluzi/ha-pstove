@@ -3,13 +3,12 @@
 from math import isfinite
 from typing import TYPE_CHECKING, Any
 
+from aiohttp import ClientError, ClientSession, ClientTimeout
 from aiopelletstove import (
     TECHNICAL_REGISTERS,
     PelletStove,
-    PelletStoveAuthError,
     PelletStoveConnectionError,
     PelletStoveError,
-    PelletStoveResponseError,
     PelletStoveValueError,
 )
 from homeassistant.components.sensor import SensorDeviceClass
@@ -61,6 +60,39 @@ from .const import (
 from .identity import StoveIdentityUnavailableError, async_get_stove_mac
 
 
+async def _async_validate_pin(
+    session: ClientSession, client: PelletStove, host: str, pin: str
+) -> dict[str, str]:
+    try:
+        async with session.post(
+            f"http://{host}/ajax/login",
+            data={"pin": pin},
+            timeout=ClientTimeout(total=REQUEST_TIMEOUT),
+            allow_redirects=False,
+        ) as response:
+            if response.status != 200:
+                return {"base": "cannot_read_technical"}
+            payload: object = await response.json(content_type=None)
+    except (ClientError, TimeoutError):
+        return {"base": "cannot_connect"}
+    except ValueError:
+        return {"base": "cannot_read_technical"}
+
+    logged = payload.get("logged") if isinstance(payload, dict) else None
+    if logged is False:
+        return {CONF_PIN: "invalid_pin"}
+    if logged is not True:
+        return {"base": "cannot_read_technical"}
+
+    try:
+        await client.async_read(TECHNICAL_REGISTERS[0])
+    except PelletStoveConnectionError:
+        return {"base": "cannot_connect"}
+    except PelletStoveError:
+        return {"base": "cannot_read_technical"}
+    return {}
+
+
 class PstoveConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
     MINOR_VERSION = ENTRY_MINOR_VERSION
@@ -88,11 +120,12 @@ class PstoveConfigFlow(ConfigFlow, domain=DOMAIN):
             host = str(user_input[CONF_HOST]).strip().lower().rstrip(".")
             remove_pin = entry is not None and user_input.get(CONF_REMOVE_PIN, False)
             pin = None if remove_pin else user_input.get(CONF_PIN, "").strip() or None
+            session = async_get_clientsession(self.hass)
             try:
                 client = PelletStove(
                     host,
                     pin=pin,
-                    session=async_get_clientsession(self.hass),
+                    session=session,
                     timeout=REQUEST_TIMEOUT,
                 )
             except PelletStoveValueError:
@@ -103,26 +136,16 @@ class PstoveConfigFlow(ConfigFlow, domain=DOMAIN):
                     for other in self._async_current_entries()
                 ):
                     return self.async_abort(reason="already_configured")
-                validating_pin = False
                 try:
                     await client.async_get_state(include_diagnostics=False)
-                    if pin is not None:
-                        validating_pin = True
-                        await client.async_read(TECHNICAL_REGISTERS[0])
-                except PelletStoveAuthError as err:
-                    if str(err) == "Register response is missing authLevel":
-                        errors["base"] = "cannot_read_technical"
-                    else:
-                        errors[CONF_PIN] = "invalid_pin"
                 except PelletStoveConnectionError:
                     errors["base"] = "cannot_connect"
-                except PelletStoveResponseError:
-                    errors["base"] = (
-                        "cannot_read_technical" if validating_pin else "unknown"
-                    )
                 except PelletStoveError:
                     errors["base"] = "unknown"
                 else:
+                    if pin is not None:
+                        errors = await _async_validate_pin(session, client, host, pin)
+                if not errors:
                     connection_data = {CONF_HOST: host}
                     if pin is not None:
                         connection_data[CONF_PIN] = pin
@@ -133,7 +156,7 @@ class PstoveConfigFlow(ConfigFlow, domain=DOMAIN):
                     if entry is None:
                         existing = await self.async_set_unique_id(mac or host)
                         self._abort_if_unique_id_configured(
-                            updates={CONF_HOST: host},
+                            updates=connection_data,
                             reload_on_update=existing is None
                             or not existing.update_listeners,
                         )
